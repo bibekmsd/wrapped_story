@@ -446,6 +446,46 @@ class WrappedGlassIconButton extends StatelessWidget {
   }
 }
 
+/// Builds a share button in place of the built-in one. Call [share] when it
+/// is pressed: it runs `WrappedStoryView.onShare`, where any share package
+/// can send the image from `controller.captureCurrentSlide()`.
+typedef WrappedShareButtonBuilder =
+    Widget Function(BuildContext context, VoidCallback share);
+
+/// What a custom footer needs to know about the current slide.
+@immutable
+class WrappedFooterDetails {
+  /// Creates footer details.
+  const WrappedFooterDetails({
+    required this.controller,
+    required this.index,
+    required this.count,
+    required this.shareable,
+    required this.hasSound,
+  });
+
+  /// The story's controller: `share`, `openOverview`, `toggleMute`,
+  /// `next`, `previous` and the rest.
+  final WrappedController controller;
+
+  /// The current slide's index.
+  final int index;
+
+  /// How many slides there are.
+  final int count;
+
+  /// Whether the current slide may be shared (`WrappedSlide.shareable`).
+  final bool shareable;
+
+  /// Whether the current slide has sound (`WrappedSlide.hasSound`).
+  final bool hasSound;
+}
+
+/// Builds the whole footer in place of the built-in one. It is laid out
+/// 18 design units in from the sides and 14 up from the bottom.
+typedef WrappedFooterBuilder =
+    Widget Function(BuildContext context, WrappedFooterDetails details);
+
 /// The footer of a story: overview button, mute and share. Not exported.
 class WrappedFooter extends StatelessWidget {
   /// Creates the footer.
@@ -454,7 +494,11 @@ class WrappedFooter extends StatelessWidget {
     required this.controller,
     required this.shareable,
     required this.hasSound,
+    this.shareButtonBuilder,
   });
+
+  /// Builds the share button in place of the built-in one.
+  final WrappedShareButtonBuilder? shareButtonBuilder;
 
   /// The story's controller.
   final WrappedController controller;
@@ -492,14 +536,15 @@ class WrappedFooter extends StatelessWidget {
             const SizedBox(width: 10),
           ],
           if (chrome.showShareButton && shareable)
-            WrappedButton(
-              label: labels.share,
-              icon: WrappedGlyph.share,
-              style: WrappedButtonStyle.glass,
-              height: 42,
-              sheen: false,
-              onPressed: controller.share,
-            ),
+            shareButtonBuilder?.call(context, controller.share) ??
+                WrappedButton(
+                  label: labels.share,
+                  icon: WrappedGlyph.share,
+                  style: WrappedButtonStyle.glass,
+                  height: 42,
+                  sheen: false,
+                  onPressed: controller.share,
+                ),
         ],
       ),
     );

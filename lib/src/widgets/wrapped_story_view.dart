@@ -35,6 +35,18 @@ typedef WrappedSlideChangedCallback =
 /// Called when the story is closed before the last slide was finished.
 typedef WrappedDroppedOffCallback = void Function(int lastIndex, String id);
 
+/// Draws the story while it is dragged down to close. [offset] is how far it
+/// has been pulled, in logical pixels, and [progress] the same as a share of
+/// the view's height, from 0 to 1. Return [child] moved, scaled, faded or
+/// clipped however you like.
+typedef WrappedDismissTransitionBuilder =
+    Widget Function(
+      BuildContext context,
+      double offset,
+      double progress,
+      Widget child,
+    );
+
 /// Called when the viewer presses a share button.
 typedef WrappedShareCallback =
     void Function(WrappedSlide slide, WrappedController controller);
@@ -90,6 +102,10 @@ class WrappedStoryView extends StatefulWidget {
     this.onDroppedOff,
     this.onAction,
     this.onShare,
+    this.onDismissed,
+    this.dismissTransitionBuilder,
+    this.shareButtonBuilder,
+    this.footerBuilder,
   }) : assert(slides.length > 0, 'A story needs at least one slide.');
 
   /// The slides, in order.
@@ -147,12 +163,38 @@ class WrappedStoryView extends StatefulWidget {
   /// share button shows `WrappedLabels.shareUnavailable`.
   final WrappedShareCallback? onShare;
 
+  /// Called when the viewer drags the story down to close it. Close the
+  /// story here, usually with `Navigator.pop`. Swiping down does nothing
+  /// without it, or with `WrappedGestureConfig.enableSwipeToDismiss` off.
+  ///
+  /// While dragged, the story pauses and hides its controls, as when held.
+  /// A drag let go short of `WrappedGestureConfig.dismissThreshold` springs
+  /// back and plays on.
+  final VoidCallback? onDismissed;
+
+  /// Draws the story while it is dragged down, in place of the built-in
+  /// `WrappedGestureConfig.dismissStyle`.
+  ///
+  /// It is called at rest too, with an offset of 0, and should return the
+  /// same widgets at every offset (a `Transform` of 0, an `Opacity` of 1),
+  /// so the story is not rebuilt mid-drag.
+  final WrappedDismissTransitionBuilder? dismissTransitionBuilder;
+
+  /// Builds the footer's share button in place of the built-in one, for
+  /// your own label, icon or style. It still shows only on shareable slides
+  /// and with `WrappedChromeTheme.showShareButton` on.
+  final WrappedShareButtonBuilder? shareButtonBuilder;
+
+  /// Builds the whole footer in place of the built-in one (overview, mute
+  /// and share buttons). Shown while `WrappedChromeTheme.showFooter` is on.
+  final WrappedFooterBuilder? footerBuilder;
+
   @override
   State<WrappedStoryView> createState() => _WrappedStoryViewState();
 }
 
 class _WrappedStoryViewState extends State<WrappedStoryView>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver
+    with TickerProviderStateMixin, WidgetsBindingObserver
     implements WrappedStoryHost {
   WrappedController? _ownController;
   late WrappedController _controller;
@@ -169,6 +211,14 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
   Duration _toastLeft = Duration.zero;
   String? _toastMessage;
   double _dragDx = 0;
+
+  /// How far the story is pulled down by a swipe to dismiss.
+  final ValueNotifier<double> _dismissOffset = ValueNotifier(0);
+  AnimationController? _dismissSpring;
+  bool _dismissDragging = false;
+
+  /// Where the spring back started from.
+  double _dismissSpringFrom = 0;
 
   WrappedTheme get _theme => widget.theme;
 
@@ -253,6 +303,8 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
 
   @override
   void dispose() {
+    _dismissSpring?.dispose();
+    _dismissOffset.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     if (!_controller.isCompleted) {
@@ -604,6 +656,104 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
     }
   }
 
+  bool get _canDismiss =>
+      widget.onDismissed != null && _theme.gestures.enableSwipeToDismiss;
+
+  void _onDismissStart() {
+    _dismissSpring?.stop();
+    _dismissDragging = true;
+    // Pauses everything and hides the controls, as a hold does.
+    _controller.hold(true);
+  }
+
+  void _onDismissUpdate(DragUpdateDetails details) {
+    if (!_dismissDragging) return;
+    // Downwards only; pulling up does nothing.
+    _dismissOffset.value = math.max(
+      0,
+      _dismissOffset.value + (details.primaryDelta ?? 0),
+    );
+  }
+
+  void _onDismissEnd(DragEndDetails details) {
+    if (!_dismissDragging) return;
+    _dismissDragging = false;
+    final g = _theme.gestures;
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dismissOffset.value > g.dismissThreshold ||
+        velocity > g.dismissVelocity) {
+      // Stays held: the story should not play on while it is closing.
+      widget.onDismissed?.call();
+      return;
+    }
+    _springBack();
+  }
+
+  void _onDismissCancel() {
+    if (!_dismissDragging) return;
+    _dismissDragging = false;
+    _springBack();
+  }
+
+  void _springBack() {
+    _controller.hold(false);
+    final from = _dismissOffset.value;
+    if (from <= 0) return;
+    _dismissSpringFrom = from;
+    final spring = _dismissSpring ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(_onDismissSpring);
+    spring
+      ..stop()
+      ..value = 0;
+    unawaited(spring.forward());
+  }
+
+  void _onDismissSpring() {
+    final t = Curves.easeOutCubic.transform(_dismissSpring!.value);
+    _dismissOffset.value = _dismissSpringFrom * (1 - t);
+  }
+
+  /// The story drawn at [offset] down a drag to dismiss.
+  Widget _dismissTransition(
+    BuildContext context,
+    double offset,
+    double height,
+    Widget child,
+  ) {
+    final progress = height <= 0 ? 0.0 : (offset / height).clamp(0.0, 1.0);
+    final custom = widget.dismissTransitionBuilder;
+    if (custom != null) return custom(context, offset, progress, child);
+    switch (_theme.gestures.dismissStyle) {
+      case WrappedDismissStyle.card:
+        return Transform.translate(
+          offset: Offset(0, offset),
+          child: Transform.scale(
+            scale: 1 - 0.15 * progress,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                math.min(1, progress * 8) * 24,
+              ),
+              child: child,
+            ),
+          ),
+        );
+      case WrappedDismissStyle.slide:
+        return Transform.translate(offset: Offset(0, offset), child: child);
+      case WrappedDismissStyle.fade:
+        return Transform.translate(
+          offset: Offset(0, offset),
+          child: Opacity(opacity: 1 - 0.7 * progress, child: child),
+        );
+      case WrappedDismissStyle.zoom:
+        return Opacity(
+          opacity: 1 - 0.7 * progress,
+          child: Transform.scale(scale: 1 - 0.3 * progress, child: child),
+        );
+    }
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -670,6 +820,18 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
                 ..onEnd = ((_) => _onDragEnd())
                 ..onCancel = (() => _dragDx = 0);
             }),
+      if (_canDismiss)
+        VerticalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+              () => VerticalDragGestureRecognizer(debugOwner: this),
+              (r) {
+                r
+                  ..onStart = ((_) => _onDismissStart())
+                  ..onUpdate = _onDismissUpdate
+                  ..onEnd = _onDismissEnd
+                  ..onCancel = _onDismissCancel;
+              },
+            ),
     };
   }
 
@@ -686,13 +848,36 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
       videoAdapter: widget.videoAdapter,
       child: DefaultTextStyle(
         style: theme.bodyStyle,
-        child: WrappedFrame(
-          designSize: theme.designSize,
-          fit: widget.fit,
-          cornerRadius: theme.cornerRadius,
-          landscapePadding: theme.landscapePadding,
-          backdropColor: theme.backdropColor,
-          builder: _buildFrame,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final frame = WrappedFrame(
+              designSize: theme.designSize,
+              fit: widget.fit,
+              cornerRadius: theme.cornerRadius,
+              landscapePadding: theme.landscapePadding,
+              backdropColor: theme.backdropColor,
+              builder: _buildFrame,
+            );
+            if (!_canDismiss) return frame;
+            // Pulled down over the backdrop colour rather than whatever is
+            // behind the view.
+            return ColoredBox(
+              color: theme.backdropColor,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _dismissOffset,
+                child: frame,
+                // Always wrapped, even at rest: switching between the bare
+                // frame and a transformed one would rebuild the story under
+                // the finger and drop the drag.
+                builder: (context, offset, child) => _dismissTransition(
+                  context,
+                  offset,
+                  constraints.maxHeight,
+                  child!,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -794,11 +979,25 @@ class _WrappedStoryViewState extends State<WrappedStoryView>
                       left: 18,
                       right: 18,
                       bottom: 14,
-                      child: WrappedFooter(
-                        controller: _controller,
-                        shareable: slide.shareable,
-                        hasSound: slide.hasSound,
-                      ),
+                      child: widget.footerBuilder != null
+                          ? Builder(
+                              builder: (context) => widget.footerBuilder!(
+                                context,
+                                WrappedFooterDetails(
+                                  controller: _controller,
+                                  index: _active.index,
+                                  count: count,
+                                  shareable: slide.shareable,
+                                  hasSound: slide.hasSound,
+                                ),
+                              ),
+                            )
+                          : WrappedFooter(
+                              controller: _controller,
+                              shareable: slide.shareable,
+                              hasSound: slide.hasSound,
+                              shareButtonBuilder: widget.shareButtonBuilder,
+                            ),
                     ),
                   Positioned(
                     left: 0,

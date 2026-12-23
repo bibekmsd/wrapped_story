@@ -297,6 +297,60 @@ Give a single slide its own glow with
 `WrappedBackground.glow(palette: TopoGlowPalette.aurora)`; the colours
 crossfade as the story moves.
 
+## Swipe down to close
+
+Pass `onDismissed` and the viewer can drag the story down to close it,
+like an Instagram story. While dragged it pauses and hides its controls;
+let go short of the threshold and it springs back and plays on.
+
+```dart
+WrappedStoryView(
+  slides: slides,
+  fit: WrappedFrameFit.fill,
+  onDismissed: () => Navigator.of(context).pop(),
+  theme: const WrappedTheme(
+    gestures: WrappedGestureConfig(
+      dismissStyle: WrappedDismissStyle.card, // card, slide, fade, zoom
+      dismissThreshold: 120,                  // px to close when let go
+      dismissVelocity: 800,                   // px/s fling that always closes
+    ),
+  ),
+)
+```
+
+For any other motion, `dismissTransitionBuilder` gets the drag offset and
+progress (0 to 1) and returns the story moved however you like. Turn the
+gesture off with `WrappedGestureConfig(enableSwipeToDismiss: false)`.
+
+## Your own share button and footer
+
+The story never shares by itself: `onShare` hands you the controller, and
+you send `controller.captureCurrentSlide()` with any package you like
+(`share_plus`, your own platform channel, an upload). The buttons are yours
+to replace too:
+
+```dart
+WrappedStoryView(
+  slides: slides,
+  onShare: (slide, controller) async {
+    final png = await controller.captureCurrentSlide(pixelRatio: 3);
+    if (png != null) await myShare(png);
+  },
+  // Just the share button: your label, icon and style.
+  shareButtonBuilder: (context, share) =>
+      FilledButton.icon(onPressed: share, icon: const Icon(Icons.ios_share), label: const Text('Send')),
+  // Or the whole footer: overview, mute and share.
+  footerBuilder: (context, details) => MyFooter(
+    onShare: details.shareable ? details.controller.share : null,
+    page: '${details.index + 1} / ${details.count}',
+  ),
+  // Hide what you do not need.
+  theme: const WrappedTheme(
+    chrome: WrappedChromeTheme(showOverviewButton: false),
+  ),
+)
+```
+
 ## Accessibility and performance
 
 - With the platform's **reduce motion** setting on, the glow shows a still

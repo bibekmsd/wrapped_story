@@ -36,6 +36,7 @@ export 'src/models/wrapped_theme.dart'
     show
         TopoGlowPalette,
         WrappedChromeTheme,
+        WrappedDismissStyle,
         WrappedGestureConfig,
         WrappedLabels,
         WrappedTheme;
@@ -54,7 +55,14 @@ export 'src/presets/wrapped_top_list_slide.dart'
     show WrappedListItem, WrappedTopListSlide;
 export 'src/widgets/size_reporter.dart' show SizeReporter;
 export 'src/widgets/wrapped_chrome.dart'
-    show WrappedButton, WrappedButtonStyle, WrappedGlyph, WrappedIcon;
+    show
+        WrappedButton,
+        WrappedButtonStyle,
+        WrappedFooterBuilder,
+        WrappedFooterDetails,
+        WrappedGlyph,
+        WrappedIcon,
+        WrappedShareButtonBuilder;
 export 'src/widgets/wrapped_frame.dart'
     show WrappedFrame, WrappedFrameFit, WrappedFrameGeometry;
 export 'src/widgets/wrapped_media_view.dart' show WrappedImage, WrappedVideo;
@@ -67,6 +75,7 @@ export 'src/widgets/wrapped_scope.dart'
         WrappedStoryScope;
 export 'src/widgets/wrapped_story_view.dart'
     show
+        WrappedDismissTransitionBuilder,
         WrappedDroppedOffCallback,
         WrappedShareCallback,
         WrappedSlideChangedCallback,

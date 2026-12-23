@@ -23,6 +23,10 @@ void main() {
     WrappedVideoAdapter? videoAdapter,
     WrappedShareCallback? onShare,
     WrappedTheme theme = const WrappedTheme(),
+    VoidCallback? onDismissed,
+    WrappedDismissTransitionBuilder? dismissTransitionBuilder,
+    WrappedShareButtonBuilder? shareButtonBuilder,
+    WrappedFooterBuilder? footerBuilder,
   }) async {
     usePhoneSurface(tester);
     await tester.pumpWidget(
@@ -39,6 +43,10 @@ void main() {
           onDroppedOff: (i, id) => events.add('dropped $i $id'),
           onAction: (a) => events.add('action ${a.name} ${a.slideId}'),
           onShare: onShare,
+          onDismissed: onDismissed,
+          dismissTransitionBuilder: dismissTransitionBuilder,
+          shareButtonBuilder: shareButtonBuilder,
+          footerBuilder: footerBuilder,
         ),
         direction: direction,
         reduceMotion: reduceMotion,
@@ -176,6 +184,167 @@ void main() {
       await tester.pump();
       expect(controller.progress.value, lessThan(0.1));
       expect(controller.index, 0);
+    });
+  });
+
+  group('swipe to dismiss', () {
+    testWidgets('a long drag down calls onDismissed', (tester) async {
+      await pumpStory(tester, onDismissed: () => events.add('dismissed'));
+      await tester.dragFrom(const Offset(200, 200), const Offset(0, 200));
+      await tester.pump();
+      expect(events, contains('dismissed'));
+      expect(controller.index, 0, reason: 'a vertical drag is not a swipe');
+    });
+
+    testWidgets('a quick flick down dismisses from a short drag', (
+      tester,
+    ) async {
+      await pumpStory(tester, onDismissed: () => events.add('dismissed'));
+      await tester.flingFrom(const Offset(200, 200), const Offset(0, 60), 2000);
+      await tester.pump();
+      expect(events, contains('dismissed'));
+    });
+
+    testWidgets('a short slow drag springs back and plays on', (tester) async {
+      await pumpStory(tester, onDismissed: () => events.add('dismissed'));
+      final gesture = await tester.startGesture(const Offset(200, 200));
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(controller.isPaused, isTrue, reason: 'paused while dragged');
+      await advance(tester, const Duration(milliseconds: 200));
+      await gesture.up();
+      await advance(tester, const Duration(milliseconds: 300));
+      expect(events, isNot(contains('dismissed')));
+      expect(controller.isHeld, isFalse);
+      expect(controller.isPaused, isFalse);
+    });
+
+    testWidgets('dragging up does nothing', (tester) async {
+      await pumpStory(tester, onDismissed: () => events.add('dismissed'));
+      await tester.dragFrom(const Offset(200, 500), const Offset(0, -300));
+      await tester.pump();
+      expect(events, isNot(contains('dismissed')));
+    });
+
+    testWidgets('is off without onDismissed or when disabled', (tester) async {
+      await pumpStory(tester);
+      await tester.dragFrom(const Offset(200, 200), const Offset(0, 300));
+      await tester.pump();
+      expect(controller.isHeld, isFalse);
+
+      await pumpStory(
+        tester,
+        onDismissed: () => events.add('dismissed'),
+        theme: const WrappedTheme(
+          gestures: WrappedGestureConfig(enableSwipeToDismiss: false),
+        ),
+      );
+      await tester.dragFrom(const Offset(200, 200), const Offset(0, 300));
+      await tester.pump();
+      expect(events, isNot(contains('dismissed')));
+    });
+
+    for (final style in WrappedDismissStyle.values) {
+      testWidgets('the ${style.name} style follows the drag', (tester) async {
+        await pumpStory(
+          tester,
+          onDismissed: () {},
+          theme: WrappedTheme(
+            gestures: WrappedGestureConfig(dismissStyle: style),
+          ),
+        );
+        final gesture = await tester.startGesture(const Offset(200, 200));
+        await gesture.moveBy(const Offset(0, 20));
+        await gesture.moveBy(const Offset(0, 60));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await gesture.up();
+        await advance(tester, const Duration(milliseconds: 300));
+      });
+    }
+
+    testWidgets('a custom transition builder is used', (tester) async {
+      final offsets = <double>[];
+      await pumpStory(
+        tester,
+        onDismissed: () {},
+        dismissTransitionBuilder: (context, offset, progress, child) {
+          offsets.add(offset);
+          return child;
+        },
+      );
+      final gesture = await tester.startGesture(const Offset(200, 200));
+      await gesture.moveBy(const Offset(0, 20));
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(offsets, isNotEmpty);
+      expect(offsets.last, greaterThan(0));
+      await gesture.up();
+      await advance(tester, const Duration(milliseconds: 300));
+    });
+
+    test('settings take part in copyWith and equality', () {
+      const base = WrappedGestureConfig();
+      expect(base.enableSwipeToDismiss, isTrue);
+      expect(base.dismissStyle, WrappedDismissStyle.card);
+      final changed = base.copyWith(
+        dismissThreshold: 90,
+        dismissVelocity: 500,
+        dismissStyle: WrappedDismissStyle.fade,
+      );
+      expect(
+        changed,
+        const WrappedGestureConfig(
+          dismissThreshold: 90,
+          dismissVelocity: 500,
+          dismissStyle: WrappedDismissStyle.fade,
+        ),
+      );
+      expect(changed, isNot(base));
+    });
+  });
+
+  group('custom footer', () {
+    testWidgets('a custom share button runs onShare', (tester) async {
+      await pumpStory(
+        tester,
+        onShare: (slide, c) => events.add('shared ${slide.id}'),
+        shareButtonBuilder: (context, share) =>
+            GestureDetector(onTap: share, child: const Text('Send it')),
+      );
+      expect(find.text('Send it'), findsOneWidget);
+      expect(find.text('Share'), findsNothing);
+      await tester.tap(find.text('Send it'));
+      await tester.pump();
+      expect(events, contains('shared a'));
+    });
+
+    testWidgets('a footer builder replaces the footer', (tester) async {
+      WrappedFooterDetails? seen;
+      await pumpStory(
+        tester,
+        footerBuilder: (context, details) {
+          seen = details;
+          return const Text('My footer');
+        },
+      );
+      expect(find.text('My footer'), findsOneWidget);
+      expect(find.text('Share'), findsNothing);
+      expect(seen?.index, 0);
+      expect(seen?.count, 3);
+      expect(seen?.controller, same(controller));
+    });
+
+    testWidgets('the overview button can be hidden', (tester) async {
+      await pumpStory(
+        tester,
+        theme: const WrappedTheme(
+          chrome: WrappedChromeTheme(showOverviewButton: false),
+        ),
+      );
+      expect(find.bySemanticsLabel('See all slides'), findsNothing);
     });
   });
 

@@ -1,3 +1,18 @@
+## 0.1.2
+
+* Swipe down to close: `WrappedStoryView.onDismissed`. The story pauses
+  and hides its controls while dragged, and springs back when let go short.
+  Off unless `onDismissed` is set, so existing stories are unchanged.
+* Choose the close animation with `WrappedGestureConfig.dismissStyle`
+  (`card`, `slide`, `fade`, `zoom`) or draw your own with
+  `WrappedStoryView.dismissTransitionBuilder`. Tune it with
+  `dismissThreshold` and `dismissVelocity`, or turn it off with
+  `enableSwipeToDismiss: false`.
+* Your own share button with `WrappedStoryView.shareButtonBuilder`, or the
+  whole footer with `WrappedStoryView.footerBuilder`
+  (`WrappedFooterDetails` carries the controller, index, count,
+  `shareable` and `hasSound`).
+
 ## 0.1.1
 
 * README: removed the placeholder demo video link; the live web demo link

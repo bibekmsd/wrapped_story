@@ -279,6 +279,23 @@ class WrappedChromeTheme {
   int get hashCode => Object.hashAll(_props);
 }
 
+/// How the story moves while it is dragged down to close, and as it springs
+/// back when let go short of closing.
+enum WrappedDismissStyle {
+  /// Follows the finger, shrinking and rounding its corners like a card
+  /// being put away. The Instagram story look.
+  card,
+
+  /// Follows the finger at full size.
+  slide,
+
+  /// Follows the finger and fades out as it goes.
+  fade,
+
+  /// Shrinks towards the centre and fades, without moving down.
+  zoom,
+}
+
 /// How taps, holds, swipes and keys move through the story.
 @immutable
 class WrappedGestureConfig {
@@ -291,8 +308,14 @@ class WrappedGestureConfig {
     this.enableHold = true,
     this.enableSwipe = true,
     this.enableKeyboard = true,
+    this.enableSwipeToDismiss = true,
+    this.dismissThreshold = 120,
+    this.dismissVelocity = 800,
+    this.dismissStyle = WrappedDismissStyle.card,
   }) : assert(previousZoneFraction > 0 && previousZoneFraction < 1),
-       assert(swipeThreshold > 0);
+       assert(swipeThreshold > 0),
+       assert(dismissThreshold > 0),
+       assert(dismissVelocity > 0);
 
   /// The share of the frame's width, on the leading side, where a tap goes
   /// back. The rest goes forward. Mirrored for right-to-left text.
@@ -319,6 +342,22 @@ class WrappedGestureConfig {
   /// story has keyboard focus.
   final bool enableKeyboard;
 
+  /// Whether dragging the story down closes it, like an Instagram story.
+  /// Only takes effect when `WrappedStoryView.onDismissed` is set.
+  final bool enableSwipeToDismiss;
+
+  /// How far, in logical pixels, the story must be dragged down to close
+  /// when it is let go slowly. A shorter drag springs back.
+  final double dismissThreshold;
+
+  /// How fast, in logical pixels per second, a downward fling closes the
+  /// story whatever its distance.
+  final double dismissVelocity;
+
+  /// How the story moves while it is dragged down. For anything else, use
+  /// `WrappedStoryView.dismissTransitionBuilder`.
+  final WrappedDismissStyle dismissStyle;
+
   /// Returns a copy with the given fields replaced.
   WrappedGestureConfig copyWith({
     double? previousZoneFraction,
@@ -328,6 +367,10 @@ class WrappedGestureConfig {
     bool? enableHold,
     bool? enableSwipe,
     bool? enableKeyboard,
+    bool? enableSwipeToDismiss,
+    double? dismissThreshold,
+    double? dismissVelocity,
+    WrappedDismissStyle? dismissStyle,
   }) {
     return WrappedGestureConfig(
       previousZoneFraction: previousZoneFraction ?? this.previousZoneFraction,
@@ -337,6 +380,10 @@ class WrappedGestureConfig {
       enableHold: enableHold ?? this.enableHold,
       enableSwipe: enableSwipe ?? this.enableSwipe,
       enableKeyboard: enableKeyboard ?? this.enableKeyboard,
+      enableSwipeToDismiss: enableSwipeToDismiss ?? this.enableSwipeToDismiss,
+      dismissThreshold: dismissThreshold ?? this.dismissThreshold,
+      dismissVelocity: dismissVelocity ?? this.dismissVelocity,
+      dismissStyle: dismissStyle ?? this.dismissStyle,
     );
   }
 
@@ -349,7 +396,11 @@ class WrappedGestureConfig {
       other.enableTap == enableTap &&
       other.enableHold == enableHold &&
       other.enableSwipe == enableSwipe &&
-      other.enableKeyboard == enableKeyboard;
+      other.enableKeyboard == enableKeyboard &&
+      other.enableSwipeToDismiss == enableSwipeToDismiss &&
+      other.dismissThreshold == dismissThreshold &&
+      other.dismissVelocity == dismissVelocity &&
+      other.dismissStyle == dismissStyle;
 
   @override
   int get hashCode => Object.hash(
@@ -360,6 +411,10 @@ class WrappedGestureConfig {
     enableHold,
     enableSwipe,
     enableKeyboard,
+    enableSwipeToDismiss,
+    dismissThreshold,
+    dismissVelocity,
+    dismissStyle,
   );
 }
 
