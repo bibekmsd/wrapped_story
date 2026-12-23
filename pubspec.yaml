@@ -1,6 +1,6 @@
 name: wrapped_story
 description: "Build Spotify Wrapped-style year-in-review stories in Flutter with images, video, mixed-media slides, shader backgrounds, confetti, kinetic text, and shareable card export."
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/bibekmsd/wrapped_story
 repository: https://github.com/bibekmsd/wrapped_story
 issue_tracker: https://github.com/bibekmsd/wrapped_story/issues

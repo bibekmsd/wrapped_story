@@ -21,13 +21,7 @@ no video plugin unless you add one.
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID">
-    <img src="https://raw.githubusercontent.com/bibekmsd/wrapped_story/main/doc/media/demo_thumbnail.webp" width="220" alt="Watch the narrated demo video on YouTube.">
-  </a>
-  <br>
-  <a href="https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID"><b>▶ Watch the demo</b></a>
-  ·
-  <a href="https://bibekmsd.github.io/wrapped_story/"><b>Try the live web demo</b></a>
+  <a href="https://bibekmsd.github.io/wrapped_story/"><b>▶ Try the live web demo</b></a>
 </p>
 
 <sub>Media rendered from the real widgets and shader by

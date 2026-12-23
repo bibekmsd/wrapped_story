@@ -1,3 +1,8 @@
+## 0.1.1
+
+* README: removed the placeholder demo video link; the live web demo link
+  remains.
+
 ## 0.1.0
 
 * First release.
