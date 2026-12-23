@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    name: Test (Flutter ${{ matrix.flutter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Lowest supported version (pubspec: flutter >=3.32.0) and latest.
+        flutter: ['3.32.0', 'stable']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter != 'stable' && matrix.flutter || '' }}
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Format
+        if: matrix.flutter == 'stable'
+        run: dart format --output=none --set-exit-if-changed .
+      # Infos are fatal for the published library only. The example uses
+      # package:flutter/material.dart, which newer Flutter versions may mark
+      # deprecated while the oldest supported version has no replacement.
+      - run: flutter analyze --fatal-infos --fatal-warnings lib
+      - run: flutter analyze --no-fatal-infos --fatal-warnings
+      # The media generator needs macOS system fonts; see tool/media.
+      - run: flutter test --exclude-tags media
+      - name: Lowest dependency versions
+        run: |
+          flutter pub downgrade
+          flutter analyze --fatal-warnings lib
+          flutter test --exclude-tags media
+          flutter pub upgrade
+      - name: Example
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --fatal-warnings
+          flutter test
+      - name: Web build (Wasm)
+        if: matrix.flutter == 'stable'
+        working-directory: example
+        run: flutter build web --wasm
+      - name: Publish dry run
+        if: matrix.flutter == 'stable'
+        # Earlier steps can rewrite example lock files; check what is committed.
+        run: |
+          git status --short
+          git checkout -- .
+          flutter pub publish --dry-run

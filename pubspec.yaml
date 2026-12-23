@@ -1,0 +1,40 @@
+name: wrapped_story
+description: "Build Spotify Wrapped-style year-in-review stories in Flutter with images, video, mixed-media slides, shader backgrounds, confetti, kinetic text, and shareable card export."
+version: 0.1.0
+homepage: https://github.com/bibekmsd/wrapped_story
+repository: https://github.com/bibekmsd/wrapped_story
+issue_tracker: https://github.com/bibekmsd/wrapped_story/issues
+documentation: https://pub.dev/documentation/wrapped_story/latest/
+topics:
+  - stories
+  - animation
+  - widgets
+  - video
+  - carousel
+
+screenshots:
+  - description: "Year-in-review story: shader contour glow, kinetic headline and a count-up number in a 9:16 frame."
+    path: screenshots/hero.webp
+  - description: "Motion kit: pop-in sums and a slot-machine digit reel, timed by one pause-aware clock."
+    path: screenshots/motion_kit.webp
+  - description: "Shareable summary card dealing in under confetti cannons, ready for PNG export."
+    path: screenshots/summary_card.webp
+  - description: "Ranked list slide with a highlighted row, on the ocean glow palette."
+    path: screenshots/top_list.webp
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  shaders:
+    - shaders/topo_glow.frag

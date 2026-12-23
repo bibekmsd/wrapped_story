@@ -1,0 +1,39 @@
+# Builds the example for the web and deploys it to GitHub Pages as the
+# live demo. Enable Pages with "GitHub Actions" as the source first.
+name: Live demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - working-directory: example
+        run: |
+          flutter pub get
+          flutter build web --wasm --release --base-href /wrapped_story/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: example/build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
